@@ -11,6 +11,9 @@ Acts as the single authoritative start-up and shut-down wrapper across all entry
 Guarantees that a session started by ANY process can be monitored and cleanly
 closed by ANY other process (including the GUI Control Board), with complete
 termination of background supervisors, kiosks, and full restoration of XInput devices.
+
+Manual seat configuration (config.json) is authoritative: hardware auto-detection runs
+only when explicitly requested (reassign=True) or when nothing has ever been configured.
 """
 
 import fcntl
@@ -286,8 +289,9 @@ class SessionManager:
     ) -> StartResult:
         """
         Unified start-up wrapper.
-        Validates displays, assigns seats respecting preference & priority rules,
+        Validates displays, applies the saved (manual) seat configuration,
         applies seating, launches dual kiosks, and starts supervisors.
+        Auto-detection only happens when reassign=True or nothing was ever configured.
         """
         def _emit(msg: str):
             logger.info(msg)
@@ -314,24 +318,27 @@ class SessionManager:
 
         displays = active_displays
 
-        # 2. Hardware / seat detection & assignment with preference and priority rules
-        cfg = self.cfg_mgr.load_config() if (no_detect and self.cfg_mgr.config_path.exists()) else {}
+        # 2. Always start from the SAVED configuration; never overwrite manual choices.
+        cfg = self.cfg_mgr.load_config()
         seats = cfg.get("seats") or []
-        has_memory = len(seats) >= 2 and any(s.get("mouse_name") or s.get("keyboard_name") for s in seats[:2])
+        has_saved = len(seats) >= 2 and any(
+            s.get("mouse_name") or s.get("keyboard_name") or s.get("mouse_port") or s.get("keyboard_port")
+            for s in seats[:2]
+        )
 
-        if reassign or not has_memory:
+        if reassign or not has_saved:
             _emit("Detecting hardware and assigning seats from scratch...")
             cfg = self.cfg_mgr.auto_generate_config(self.dm, force_reassign=True)
         else:
-            _emit("Using saved seat assignment (peripherals matched by USB identity/memory)...")
+            _emit("Using your saved seat assignment.")
 
-        # Automatically assign displays to seats with priority and preference rules
+        # Assign displays to seats (keeps each seat's configured display whenever it is connected)
         seats, assign_msgs = self.dm.assign_displays_to_seats(cfg.get("seats", []), displays)
         for m in assign_msgs:
             _emit(f"Display assignment: {m}")
         cfg["seats"] = seats
 
-        # Resolve live devices with PeripheralResolver
+        # Resolve live devices for the configured peripherals (no stand-ins, no config rewrites)
         resolved, assignments = self.engine.resolve_live(cfg["seats"])
         for s in resolved:
             s.pop("pointer_connected", None)

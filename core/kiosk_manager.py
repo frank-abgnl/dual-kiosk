@@ -251,6 +251,7 @@ user_pref("app.update.enabled", false);
         enforce_lock: bool = True,
         auto_respawn: bool = True,
         profile_name: Optional[str] = None,
+        browser: str = "firefox",
     ) -> bool:
         """
         Launches a single Firefox instance in kiosk mode with its dedicated profile.
@@ -265,7 +266,7 @@ user_pref("app.update.enabled", false);
             profile_path = self.setup_profile(seat_id, kiosk_url, profile_name=profile_name)
 
             cmd = [
-                "firefox",
+                browser,
                 "--new-instance",
                 "--profile", str(profile_path),
                 "--kiosk",
@@ -292,6 +293,7 @@ user_pref("app.update.enabled", false);
                     "enforce_lock": enforce_lock,
                     "auto_respawn": auto_respawn,
                     "profile_name": profile_name or seat_id,
+                    "browser": browser,
                 }
                 self.record_input(seat_id)
             except Exception as exc:
@@ -520,6 +522,7 @@ user_pref("app.update.enabled", false);
                             enforce_lock=cfg.get("enforce_lock", True),
                             auto_respawn=True,
                             profile_name=cfg.get("profile_name", seat_id),
+                            browser=cfg.get("browser", "firefox"),
                         )
                     continue
 
@@ -591,15 +594,17 @@ user_pref("app.update.enabled", false);
         s2_respawn = s2_cfg.get("auto_respawn", True)
         s1_prof = s1_cfg.get("profile_name", "seat1")
         s2_prof = s2_cfg.get("profile_name", "seat2")
+        s1_browser = s1_cfg.get("browser", "firefox")
+        s2_browser = s2_cfg.get("browser", "firefox")
 
         ok1 = self.launch_kiosk(
             "seat1", s1_url, monitor_index=0, display_geometry=geom1,
-            enforce_lock=s1_lock, auto_respawn=s1_respawn, profile_name=s1_prof,
+            enforce_lock=s1_lock, auto_respawn=s1_respawn, profile_name=s1_prof, browser=s1_browser,
         )
         time.sleep(1.5)  # stagger so window discovery doesn't race between the two instances
         ok2 = self.launch_kiosk(
             "seat2", s2_url, monitor_index=1, display_geometry=geom2,
-            enforce_lock=s2_lock, auto_respawn=s2_respawn, profile_name=s2_prof,
+            enforce_lock=s2_lock, auto_respawn=s2_respawn, profile_name=s2_prof, browser=s2_browser,
         )
 
         if s1_lock or s2_lock or s1_respawn or s2_respawn:

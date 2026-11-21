@@ -8,6 +8,7 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, GLib
 import logging
 import threading
+import shutil
 
 logger = logging.getLogger("xinput_seating.gui.seats")
 
@@ -110,19 +111,25 @@ class SeatCard(Gtk.Frame):
         self.ent_profile.set_text(self.seat_id)
         grid.attach(self.ent_profile, 1, 4, 1, 1)
 
+        lbl_browser = Gtk.Label(label="Browser:")
+        lbl_browser.set_halign(Gtk.Align.END)
+        grid.attach(lbl_browser, 0, 5, 1, 1)
+        self.combo_browser = Gtk.ComboBoxText()
+        grid.attach(self.combo_browser, 1, 5, 1, 1)
+
         # Row 5: Kiosk Homepage URL
         lbl_url = Gtk.Label(label="Kiosk Home URL:")
         lbl_url.set_halign(Gtk.Align.END)
-        grid.attach(lbl_url, 0, 5, 1, 1)
+        grid.attach(lbl_url, 0, 6, 1, 1)
 
         self.ent_url = Gtk.Entry()
         default_url = "https://duckduckgo.com" if is_primary else "https://www.google.com"
         self.ent_url.set_text(default_url)
-        grid.attach(self.ent_url, 1, 5, 1, 1)
+        grid.attach(self.ent_url, 1, 6, 1, 1)
 
         # Row 6: Options
         opts_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-        grid.attach(opts_box, 1, 6, 1, 1)
+        grid.attach(opts_box, 1, 7, 1, 1)
 
         self.chk_lock = Gtk.CheckButton(label="Lock Kiosk Mode (Non-minimizable / Non-closable)")
         self.chk_lock.set_active(True)
@@ -229,6 +236,14 @@ class SeatCard(Gtk.Frame):
         # 5. Text entries
         if "profile_name" in current_cfg:
             self.ent_profile.set_text(current_cfg["profile_name"])
+        browsers = current_cfg.get("_available_browsers", [])
+        self.combo_browser.remove_all()
+        if not browsers:
+            browsers = ["firefox"]
+        for browser in browsers:
+            self.combo_browser.append_text(browser)
+        selected_browser = current_cfg.get("browser", "firefox")
+        self.combo_browser.set_active(browsers.index(selected_browser) if selected_browser in browsers else 0)
         if "kiosk_url" in current_cfg:
             self.ent_url.set_text(current_cfg["kiosk_url"])
         if "lock_kiosk" in current_cfg:
@@ -292,6 +307,7 @@ class SeatCard(Gtk.Frame):
             "lock_peripherals": lock_periph,
             "locked_display": disp_name if lock_periph else None,
             "profile_name": self.ent_profile.get_text().strip() or self.seat_id,
+            "browser": self.combo_browser.get_active_text() or "firefox",
             "kiosk_url": self.ent_url.get_text().strip() or "https://duckduckgo.com",
             "lock_kiosk": self.chk_lock.get_active(),
             "auto_respawn": self.chk_respawn.get_active(),
@@ -366,6 +382,9 @@ class SeatsTab(Gtk.Box):
             keyboards = self.app.device_mgr.get_usable_keyboards()
             cfg = self.app.config_mgr.load_config()
             seats_cfg = cfg.get("seats", [{}, {}])
+            browsers = [b for b in ("firefox", "chromium", "chromium-browser", "google-chrome", "microsoft-edge") if shutil.which(b)]
+            for seat_cfg in seats_cfg:
+                seat_cfg["_available_browsers"] = browsers
         except Exception as exc:
             logger.error(f"Error fetching hardware: {exc}")
             displays, pointers, keyboards, seats_cfg = [], [], [], [{}, {}]
